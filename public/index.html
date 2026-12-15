@@ -306,10 +306,10 @@ const donut=(parts,cols,center,size=132,o={})=>{
 const dlegend=(parts,cols,fmtv,dark)=>{const T=parts.reduce((s,p)=>s+p[1],0)||1;return `<div class="dl">${parts.map((p,i)=>`<div><i style="background:${cols[i%cols.length]}"></i><span>${p[0]}</span>${fmtv?`<b>${fmtv(p[1])}</b>`:'<b></b>'}<em>${fm(p[1]/T*100,1)}%</em></div>`).join('')}</div>`};
 const PAL=['#0b7a8a','#e9a23b','#2f9e6b','#e2563c','#7c6bd6'];
 
-function chart(keys,series,tgt,note){
+function chart(keys,series,tgt,note,noArea){
   const W=NARROW()?340:620,H=220,mx=Math.max(...series.flatMap(s=>s.v),tgt||0,1),L=Math.max(44,String(fr(mx)).length*5.8+10),span=W-L-12,few=keys.length<=7,x=i=>few?L+(i+.5)*span/keys.length:L+i*span/Math.max(keys.length-1,1),y=v=>H-28-v/mx*(H-48); // ข้อมูลน้อย (≤7 จุด) วางกึ่งกลางกราฟ
   const grid=[0,.5,1].map(f=>`<line x1="${L}" x2="${W-12}" y1="${y(mx*f)}" y2="${y(mx*f)}" stroke="#dce6ee" stroke-dasharray="3 4"/><text x="${L-6}" y="${y(mx*f)+4}" font-size="10" text-anchor="end" fill="#5d7186">${fr(mx*f)}</text>`).join('');
-  const area=`<polygon fill="#0b7a8a" opacity=".1" points="${x(0)},${y(0)} ${series[0].v.map((v,i)=>x(i)+','+y(v)).join(' ')} ${x(keys.length-1)},${y(0)}"/>`;
+  const area=noArea?'':`<polygon fill="#0b7a8a" opacity=".1" points="${x(0)},${y(0)} ${series[0].v.map((v,i)=>x(i)+','+y(v)).join(' ')} ${x(keys.length-1)},${y(0)}"/>`;
   const tg=tgt==null?'':`<line x1="${L}" x2="${W-12}" y1="${y(tgt)}" y2="${y(tgt)}" stroke="#e2563c" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${W-14}" y="${y(tgt)-5}" font-size="10" text-anchor="end" fill="#e2563c">เป้าหมาย ${tgt}</text>`;
   const ln=series.map(s=>`<polyline fill="none" stroke="${s.c}" stroke-width="2.6" stroke-linejoin="round" points="${s.v.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`+(keys.length>40?'':s.v.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#fff" stroke="${s.c}" stroke-width="2"/>`).join(''))).join('');
   const bw=few?span/keys.length:span/Math.max(keys.length-1,1),hits=keys.map((k,i)=>`<rect class="hit" x="${Math.max(x(i)-bw/2,L)}" y="8" width="${bw}" height="${H-34}" data-tip="${tipOf(k,series,i,{tgt,note})}"/>`).join('');
@@ -345,9 +345,10 @@ function deepCharts(cur,d,keys,keyf,erR){
   const dd={};[...new Set(d.map(r=>r.record_date))].forEach(s=>{const w=new Date(s).getUTCDay();dd[w]=(dd[w]||0)+1});
   const nd=Math.max(new Set(cur.hourly.map(r=>r.record_date)).size,1),H24=[...Array(24).keys()];
   const hp=t=>H24.map(h=>sum(cur.hourly.filter(r=>r.patient_type===t&&parseInt(r.time_hour)===h),r=>r.service_count)/nd);
-  const heat=t=>{const m={};cur.hourly.filter(r=>r.patient_type===t).forEach(r=>{const k=new Date(r.record_date).getUTCDay()+'-'+parseInt(r.time_hour);m[k]=(m[k]||0)+num(r.service_count)});
-    const v=(w,h)=>(m[w+'-'+h]||0)/(dd[w]||1),mx=Math.max(...Object.keys(m).map(k=>v(...k.split('-'))),1),rgb=t==='ER'?'226,86,60':'11,122,138';
-    return `<div style="display:grid;grid-template-columns:30px repeat(24,1fr);gap:2px;font-size:10px;color:#5d7186">`+[...Array(7).keys()].map(w=>`<span style="align-self:center">${DOW[w]}</span>`+H24.map(h=>`<i style="height:22px;border-radius:3px;background:rgba(${rgb},${(.06+.94*v(w,h)/mx).toFixed(2)})" data-tip="${esc(`<b>วัน${DOWF[w]} ${String(h).padStart(2,'0')}:00–${String(h).padStart(2,'0')}:59 น.</b><div class="tr"><span>เฉลี่ย ${t}</span><b>${fm(v(w,h),1)} ราย/ชม.</b></div><small>เฉลี่ยจาก ${dd[w]||0} วัน${DOWF[w]}ในช่วงที่เลือก</small>`)}"></i>`).join('')).join('')+`<span></span>`+H24.map(h=>`<span style="text-align:center">${h%3?'':h}</span>`).join('')+`</div><p class="nd" style="padding:6px">สีเข้ม = ผู้ป่วยหนาแน่น (ค่าเฉลี่ยต่อชั่วโมง)</p>`};
+  const WC=['#e2563c','#0b7a8a','#e9a23b','#2f9e6b','#7c6bd6','#d6457f','#5d7186']; // สีเส้นของแต่ละวัน (อา.–ส.)
+  const heat=t=>{const m={};cur.hourly.filter(r=>r.patient_type===t).forEach(r=>{const k=new Date(r.record_date).getUTCDay()+'-'+parseInt(r.time_hour);m[k]=(m[k]||0)+num(r.service_count)}); // รวมจำนวนตามวัน-ชั่วโมง
+    const v=(w,h)=>(m[w+'-'+h]||0)/(dd[w]||1); // ค่าเฉลี่ยต่อชั่วโมงของวันนั้น
+    return chart(H24.map(h=>String(h).padStart(2,'0')+':00'),[...Array(7).keys()].map(w=>({n:DOWF[w],c:WC[w],u:' ราย/ชม.',v:H24.map(h=>v(w,h))})),null,null,true)+`<p class="nd" style="padding:6px">แต่ละเส้น = ค่าเฉลี่ยผู้ป่วยต่อชั่วโมงของวันนั้นในสัปดาห์</p>`};
   const wk=[...Array(7).keys()].map(w=>[DOW[w],(sum(d.filter(r=>new Date(r.record_date).getUTCDay()===w),r=>r.opd_daily_count))/(dd[w]||1)]);
   const E=r=>num(r.er_his_income),O=r=>num(r.opd_his_income)-E(r);
   const W=(n,t,s,b)=>sec(n,t,s,keys.length?b:'<div class="nd">ไม่มีข้อมูล</div>','w6');
@@ -358,8 +359,8 @@ function deepCharts(cur,d,keys,keyf,erR){
    W(14,'เวลารอแต่ละขั้นตอน (นาที)','Waiting Time by Stage',cols(keys,[{n:'ลงทะเบียน→คัดกรอง',c:'#8aa0b3',u:' นาที',v:mvA(r=>r.avg_wait_reg_to_triage)},{n:'รอพบแพทย์',c:'#e9a23b',u:' นาที',v:mvA(r=>r.avg_wait_for_doctor)},{n:'ตรวจ',c:'#0b7a8a',u:' นาที',v:mvA(r=>r.avg_doctor_consult_time)},{n:'รอรับยา',c:'#7c6bd6',u:' นาที',v:mvA(r=>r.avg_wait_for_pharmacy)}],true,1,'ค่าเฉลี่ยทั้งเดือน'))+
    W(15,'ช่วงเวลาที่ผู้ป่วยมาใช้บริการ','Hourly Arrival Profile',chart(H24.map(h=>String(h).padStart(2,'0')+':00'),[{n:'OPD',c:'#0b7a8a',u:' ราย/ชม.',v:hp('OPD')},{n:'ER',c:'#e2563c',u:' ราย/ชม.',v:hp('ER')}]))+
    W(16,'OPD เฉลี่ยตามวันในสัปดาห์','Weekday Pattern',bars(wk.map(w=>[w[0],w[1],'linear-gradient(90deg,#0b7a8a,#14a3a8)'])))+
-   W(17,'Heatmap OPD: วัน × ชั่วโมง','OPD Peak Hours',heat('OPD'))+
-   W(18,'Heatmap ER: วัน × ชั่วโมง','ER Peak Hours',heat('ER'));
+   W(17,'กราฟเส้น OPD: วัน × ชั่วโมง','OPD Peak Hours',heat('OPD'))+
+   W(18,'กราฟเส้น ER: วัน × ชั่วโมง','ER Peak Hours',heat('ER'));
 }
 
 const fdt=s=>new Date(s+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
